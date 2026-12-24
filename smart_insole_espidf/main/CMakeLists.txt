@@ -1,0 +1,15 @@
+idf_component_register(
+    SRCS
+        "main.c"
+        "fsr_adc.c"
+        "mpu6050.c"
+        "ble_server.c"
+    INCLUDE_DIRS
+        "."
+    REQUIRES
+        driver
+        esp_adc
+        esp_timer
+        nvs_flash
+        bt
+)

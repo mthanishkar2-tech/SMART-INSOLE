@@ -1,0 +1,19 @@
+# Python
+__pycache__/
+*.py[cod]
+*.class
+*.env
+venv/
+env/
+.venv/
+
+# ESP-IDF Firmware Builds
+build/
+smart_insole_espidf/build/
+smart_insole_espidf/sdkconfig.old
+
+# OS & IDE
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

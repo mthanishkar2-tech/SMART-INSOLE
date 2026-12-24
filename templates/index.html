@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Smart Insole — 8-FSR Dual Mode (BLE & USB) Pressure Heat-Map</title>
+  
+  <!-- Modern Biomechanical Dashboard Typography -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  
+  <!-- CSS Stylesheet -->
+  <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+
+  <!-- =========================================================
+       HEADER / NAVBAR
+       ========================================================= -->
+  <header class="dashboard-header">
+    <div class="header-left">
+      <div class="brand-icon">🦶</div>
+      <div class="title-group">
+        <h1>SMART INSOLE</h1>
+        <div class="subtitle">
+          <span>RIGHT FOOT — UK SIZE 9</span>
+          <span class="badge-insole">8-FSR DUAL MODE (BLE & USB)</span>
+        </div>
+      </div>
+    </div>
+    
+    <div class="header-right" style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+      <!-- Wireless BLE Connect Button -->
+      <button id="btnConnectBle" class="btn btn-primary" style="background: linear-gradient(135deg, #2563eb, #7c3aed); box-shadow: 0 4px 12px rgba(124, 58, 237, 0.35);">
+        <span>🔵 Connect BLE</span>
+      </button>
+
+      <!-- Wired USB Serial Port Controls -->
+      <div class="port-control-group" style="display: flex; align-items: center; gap: 6px;">
+        <select id="portSelect" class="port-select" style="background: rgba(15, 23, 42, 0.8); color: #f8fafc; border: 1px solid rgba(255,255,255,0.15); border-radius: 8px; padding: 6px 10px; font-size: 0.8rem; font-family: var(--font-mono);">
+          <option value="COM5">COM5</option>
+        </select>
+        <button id="btnRefreshPorts" class="btn btn-secondary" style="padding: 6px 10px; font-size: 0.75rem;" title="Refresh USB COM Ports">🔄</button>
+      </div>
+
+      <!-- Live Connection Status Badge -->
+      <div class="status-badge" id="statusBadge">
+        <div class="status-dot"></div>
+        <span id="statusText">SEARCHING FOR INSOLE...</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Diagnostic Alert Banner (Shows ONLY if port is locked by Arduino IDE) -->
+  <div id="diagnosticBanner" style="display: none; background: rgba(239, 68, 68, 0.15); border: 1px solid rgba(239, 68, 68, 0.4); border-radius: 10px; padding: 10px 16px; margin-bottom: 16px; font-size: 0.85rem; color: #fca5a5; align-items: center; justify-content: space-between;">
+    <div style="display: flex; align-items: center; gap: 10px;">
+      <span style="font-size: 1.2rem;">⚠️</span>
+      <span id="diagnosticMsg">Port Locked: Please close Arduino Serial Monitor or switch to BLE!</span>
+    </div>
+    <button id="btnDismissDiag" class="btn-chip" style="color: #fca5a5;">Dismiss</button>
+  </div>
+
+  <!-- =========================================================
+       MAIN DASHBOARD GRID
+       ========================================================= -->
+  <main class="dashboard-grid">
+
+    <!-- -------------------------------------------------------
+         LEFT COLUMN: RIGHT-FOOT LIVE HEATMAP VISUALIZER
+         ------------------------------------------------------- -->
+    <section class="card heatmap-container">
+      <div class="card-title">
+        <span>Plantar Pressure Heat Map</span>
+        <span class="tag">Right Insole (UK 9)</span>
+      </div>
+
+      <!-- Canvas Viewport -->
+      <div class="canvas-wrapper">
+        <canvas id="heatmapCanvas"></canvas>
+
+        <!-- Floating Sensor Marker Hover Tooltip -->
+        <div class="sensor-tooltip" id="sensorTooltip">
+          <div class="tt-header">
+            <span id="ttName">FSR2</span>
+            <span id="ttPin">GPIO 25</span>
+          </div>
+          <div class="tt-body">
+            <div><strong>Region:</strong> <span id="ttRegion">Medial Ball</span></div>
+            <div><strong>Intensity:</strong> <span id="ttIntensity">0%</span></div>
+            <div><strong>Raw ADC:</strong> <span id="ttRaw">0</span></div>
+            <div><strong>Corrected:</strong> <span id="ttCorrected">0</span></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Continuous Color Scale Legend -->
+      <div class="legend-wrapper">
+        <div class="legend-bar"></div>
+        <div class="legend-labels">
+          <span>Low Pressure (Blue)</span>
+          <span>Medium (Green)</span>
+          <span>High Pressure (Red)</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- -------------------------------------------------------
+         RIGHT COLUMN: TELEMETRY, CALIBRATION & MOTION
+         ------------------------------------------------------- -->
+    <section class="telemetry-column">
+
+      <!-- Summary Metrics (Peak Pressure, Rate & Active Link) -->
+      <div class="metrics-row">
+        <div class="metric-card">
+          <span class="metric-label">Peak Sensor</span>
+          <span class="metric-val" id="peakSensor" style="font-size:1.2rem; color:#38bdf8;">--</span>
+          <span class="metric-sub" id="peakRegion">Plantar Unloaded</span>
+        </div>
+
+        <div class="metric-card">
+          <span class="metric-label">Peak Intensity</span>
+          <span class="metric-val" id="peakVal" style="color:#ef4444;">0 ADC</span>
+          <span class="metric-sub">Relative Load</span>
+        </div>
+
+        <div class="metric-card">
+          <span class="metric-label">Stream Rate</span>
+          <span class="metric-val" id="streamHz" style="color:#22c55e;">0 Hz</span>
+          <span class="metric-sub" id="latencySub">Latency: &lt; 3ms</span>
+        </div>
+
+        <div class="metric-card">
+          <span class="metric-label">Active Link</span>
+          <span class="metric-val" id="transportVal" style="font-size:1.1rem; color:#a855f7;">BLE / USB</span>
+          <span class="metric-sub" id="activeCount">0 / 8 Active</span>
+        </div>
+      </div>
+
+      <!-- Zero-Calibration Panel -->
+      <div class="card">
+        <div class="card-title">
+          <span>Zero / Baseline Calibration</span>
+          <span class="tag">Offset Tare</span>
+        </div>
+        <div class="calibration-strip">
+          <div>
+            <div style="font-size:0.85rem; font-weight:600; color:var(--text-primary);">Zero Offset Tare</div>
+            <div style="font-size:0.75rem; color:var(--text-muted); margin-top:2px;" id="calStatusText">
+              Keep foot off insole, then click Calibrate Zero.
+            </div>
+          </div>
+          <div class="btn-group">
+            <button class="btn btn-primary" id="btnCalibrate">⚡ Calibrate Zero</button>
+            <button class="btn btn-secondary" id="btnResetCal">↺ Reset</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 8 Physical FSR Sensors Live Grid -->
+      <div class="card">
+        <div class="card-title">
+          <span>8 Physical FSR Pressure Sensors</span>
+          <span class="tag">FSR2 – FSR9 (Live Hardware)</span>
+        </div>
+        <div class="sensor-grid" id="sensorGrid">
+          <!-- Populated dynamically by script.js -->
+        </div>
+      </div>
+
+      <!-- MPU6050 6-Axis Motion & Foot Orientation -->
+      <div class="card">
+        <div class="card-title">
+          <span>MPU6050 Motion & Orientation</span>
+          <span class="tag" id="motionStateTag">Stance / Stable</span>
+        </div>
+
+        <!-- 3-Axis Acceleration Grid -->
+        <div class="motion-grid">
+          <div class="axis-meter">
+            <div class="axis-header">
+              <span>ACCEL X (Lateral)</span>
+              <span id="accelXG" style="color:var(--text-muted); font-size:0.75rem;">0.00 g</span>
+            </div>
+            <div class="axis-val">
+              <span class="axis-prefix">X:</span>
+              <span class="axis-num" id="accelX">0.00</span>
+              <span class="axis-unit">m/s²</span>
+            </div>
+            <div class="axis-bar-container">
+              <div class="axis-bar-fill" id="barAccelX"></div>
+            </div>
+            <div class="axis-sub-info" id="dirX" style="font-size:0.72rem; color:var(--text-secondary); margin-top:2px;">Neutral</div>
+          </div>
+
+          <div class="axis-meter">
+            <div class="axis-header">
+              <span>ACCEL Y (Anterior)</span>
+              <span id="accelYG" style="color:var(--text-muted); font-size:0.75rem;">0.00 g</span>
+            </div>
+            <div class="axis-val">
+              <span class="axis-prefix">Y:</span>
+              <span class="axis-num" id="accelY">0.00</span>
+              <span class="axis-unit">m/s²</span>
+            </div>
+            <div class="axis-bar-container">
+              <div class="axis-bar-fill" id="barAccelY"></div>
+            </div>
+            <div class="axis-sub-info" id="dirY" style="font-size:0.72rem; color:var(--text-secondary); margin-top:2px;">Neutral</div>
+          </div>
+
+          <div class="axis-meter">
+            <div class="axis-header">
+              <span>ACCEL Z (Vertical)</span>
+              <span id="accelZG" style="color:var(--text-muted); font-size:0.75rem;">1.00 g</span>
+            </div>
+            <div class="axis-val">
+              <span class="axis-prefix">Z:</span>
+              <span class="axis-num" id="accelZ">9.81</span>
+              <span class="axis-unit">m/s²</span>
+            </div>
+            <div class="axis-bar-container">
+              <div class="axis-bar-fill" id="barAccelZ"></div>
+            </div>
+            <div class="axis-sub-info" id="dirZ" style="font-size:0.72rem; color:var(--text-secondary); margin-top:2px;">1.0g Gravity</div>
+          </div>
+        </div>
+
+        <!-- Biomechanical Tilt & Dynamic Angles Strip -->
+        <div style="display:grid; grid-template-columns: repeat(3, 1fr); gap:10px; margin-top:14px; padding-top:12px; border-top: 1px solid var(--border-subtle);">
+          <div style="background: rgba(15, 23, 42, 0.5); padding: 8px 12px; border-radius: 8px; border: 1px solid var(--border-subtle);">
+            <div style="font-size:0.7rem; color:var(--text-muted); font-weight:600; text-transform:uppercase;">Pitch (Toe Tilt)</div>
+            <div style="font-size:1.1rem; font-weight:700; color:#38bdf8; font-family:var(--font-mono); margin-top:2px;" id="valPitch">0.0°</div>
+            <div style="font-size:0.68rem; color:var(--text-secondary);" id="labelPitch">Level</div>
+          </div>
+
+          <div style="background: rgba(15, 23, 42, 0.5); padding: 8px 12px; border-radius: 8px; border: 1px solid var(--border-subtle);">
+            <div style="font-size:0.7rem; color:var(--text-muted); font-weight:600; text-transform:uppercase;">Roll (Inversion)</div>
+            <div style="font-size:1.1rem; font-weight:700; color:#a855f7; font-family:var(--font-mono); margin-top:2px;" id="valRoll">0.0°</div>
+            <div style="font-size:0.68rem; color:var(--text-secondary);" id="labelRoll">Neutral</div>
+          </div>
+
+          <div style="background: rgba(15, 23, 42, 0.5); padding: 8px 12px; border-radius: 8px; border: 1px solid var(--border-subtle);">
+            <div style="font-size:0.7rem; color:var(--text-muted); font-weight:600; text-transform:uppercase;">Total Dynamic Load</div>
+            <div style="font-size:1.1rem; font-weight:700; color:#22c55e; font-family:var(--font-mono); margin-top:2px;" id="valTotalG">1.00 g</div>
+            <div style="font-size:0.68rem; color:var(--text-secondary);" id="labelTotalG">Normal</div>
+          </div>
+        </div>
+      </div>
+
+    </section>
+  </main>
+
+  <!-- Footer -->
+  <footer class="footer-info">
+    <span>Smart Insole 8-FSR Plantar System</span>
+    <span>•</span>
+    <span>USB Serial & Web Bluetooth BLE</span>
+    <span>•</span>
+    <span>Live Hardware Stream (40 Hz)</span>
+  </footer>
+
+  <!-- Scripts -->
+  <script src="/static/js/config.js"></script>
+  <script src="/static/js/heatmap.js"></script>
+  <script src="/static/js/script.js"></script>
+</body>
+</html>
